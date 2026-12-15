@@ -1,0 +1,23 @@
+{
+  "name": "授業用アプリ",
+  "short_name": "授業用",
+  "start_url": "./",
+  "scope": "./",
+  "display": "browser",
+  "background_color": "#15603a",
+  "theme_color": "#15603a",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
