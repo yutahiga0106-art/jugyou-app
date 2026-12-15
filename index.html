@@ -262,6 +262,11 @@
   #proj .pj-ch b { color: #0C447C; margin-right: .3em; }
   #proj .fig { margin: .4em 0; }
   #proj .fig svg { width: auto; height: auto; max-width: 46vw; max-height: 38vh; min-width: 30vw; }
+  /* 図は右、問題・選択肢・答え・解説は左（横に広い図は今までどおり下） */
+  #proj .pj-main:has(> .fig:not(.wide)) { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: repeat(7, auto) 1fr; column-gap: 2vw; }
+  #proj .pj-main:has(> .fig:not(.wide)) > * { grid-column: 1; }
+  #proj .pj-main > .fig:not(.wide) { grid-column: 2 !important; grid-row: 1 / span 8; }
+  #proj .pj-main > .fig:not(.wide) svg { width: 32vw; max-height: 60vh; min-width: 0; }
   #proj .pj-ans { margin-top: .7em; border-top: 4px dashed #dc2626; padding-top: .5em; }
   #proj .pj-ans .lb { display: inline-block; background: #dc2626; color: #fff; border-radius: 8px; padding: 0 .5em; margin-right: .4em; font-size: .8em; }
   #proj .pj-ans .ok { color: #dc2626; font-weight: bold; }
@@ -1335,8 +1340,104 @@ function ruiRegular(r) {
   return { text: '1つの外角が ' + e + '° の正多角形', ans: '正' + n + '角形', miss: '180 でわってしまう → 外角の和 360° を1つの外角でわる：360÷' + e + '＝' + n };
 }
 // ▲中1・中2 数学の類題（12月）
+// ▼中1・中2 数学の類題（1月）
+// 円の周の長さと面積
+function ruiCircle(r) {
+  const a = ri(r, 2, 12), t = ri(r, 0, 1);
+  return t ? { text: '半径 ' + a + ' cm の円の周の長さ', ans: 2 * a + 'π cm', miss: '半径×π としてしまう → 円周＝直径×π＝' + 2 * a + '×π' }
+    : { text: '半径 ' + a + ' cm の円の面積', ans: a * a + 'π cm²', miss: '2をかけてしまう → 面積＝半径×半径×π＝' + a + '×' + a + '×π' };
+}
+// おうぎ形：割合が簡単で、答えが整数になる組だけ
+function ruiSector(r) {
+  const n = ruiPick(r, [2, 3, 4, 5, 6, 8, 9, 10, 12]), a = ri(r, 2, 12), c = 360 / n;
+  return { n: n, a: a, c: c };
+}
+function ruiArc(r) {
+  const s = ruiSector(r), l = 2 * s.a / s.n;
+  if (l % 1) return null;
+  const p = (l === 1 ? '' : l) + 'π cm';
+  return { text: '半径 ' + s.a + ' cm、中心角 ' + s.c + '° のおうぎ形の弧の長さ', ans: p,
+    miss: '円周のまま答えてしまう → 円周 ' + 2 * s.a + 'π の 1/' + s.n + '（' + s.c + '°÷360°）で ' + p };
+}
+function ruiSecArea(r) {
+  const s = ruiSector(r), m = s.a * s.a / s.n;
+  if (m % 1) return null;
+  const p = (m === 1 ? '' : m) + 'π cm²';
+  return { text: '半径 ' + s.a + ' cm、中心角 ' + s.c + '° のおうぎ形の面積', ans: p,
+    miss: '円の周を使ってしまう → 円の面積 ' + s.a * s.a + 'π の 1/' + s.n + '（' + s.c + '°÷360°）で ' + p };
+}
+function ruiSecAngle(r) {
+  const s = ruiSector(r), l = 2 * s.a / s.n;
+  if (l % 1) return null;
+  return { text: '半径 ' + s.a + ' cm、弧の長さ ' + (l === 1 ? '' : l) + 'π cm のおうぎ形の中心角', ans: s.c + '°',
+    miss: '弧の長さを面積とくらべてしまう → 円周は ' + 2 * s.a + 'π。弧はその 1/' + s.n + ' なので 360°÷' + s.n + '＝' + s.c + '°' };
+}
+function ruiSecArcArea(r) {
+  const s = ruiSector(r), l = 2 * s.a / s.n, m = s.a * s.a / s.n;
+  if (l % 1 || m % 1) return null;
+  return { text: '半径 ' + s.a + ' cm、弧の長さ ' + (l === 1 ? '' : l) + 'π cm のおうぎ形の面積', ans: (m === 1 ? '' : m) + 'π cm²',
+    miss: '半径×弧の長さで終わってしまう → 弧は円周 ' + 2 * s.a + 'π の 1/' + s.n + '。面積も 1/' + s.n + ' で ' + s.a * s.a + 'π÷' + s.n };
+}
+// 二等辺三角形の角
+function ruiIsoBase(r) {
+  const b = ri(r, 11, 84), a = 180 - 2 * b, t = ri(r, 0, 1);
+  if (a === b) return null;
+  return t ? { text: '頂角が ' + a + '° の二等辺三角形の底角（1つ）', ans: b + '°', miss: '2でわるのをわすれる → 180°−' + a + '°＝' + (180 - a) + '° は底角2つ分。÷2 で ' + b + '°' }
+    : { text: '底角が ' + b + '° の二等辺三角形の頂角', ans: a + '°', miss: '底角を1つしかひかない → 180°−' + b + '°×2＝' + a + '°' };
+}
+function ruiIsoExt(r) {
+  const b = ri(r, 11, 84), a = 180 - 2 * b;
+  if (a === b) return null;
+  return { text: 'AB＝AC の二等辺三角形 ABC で、∠A＝' + a + '° のとき、頂点 C における外角', ans: (180 - b) + '°',
+    miss: '底角（内角）を答えてしまう → 底角は (180°−' + a + '°)÷2＝' + b + '°、外角は 180°−' + b + '°' };
+}
+function ruiIsoX(r) {
+  if (ri(r, 0, 1)) {
+    const q = ruiPick(r, [[2, 5, 36], [4, 9, 20], [7, 15, 12]]);
+    return { text: '底角が頂角の ' + q[0] + ' 倍である二等辺三角形の頂角', ans: q[2] + '°',
+      miss: '底角を1つしか数えない → 頂角を x とすると x＋' + q[0] + 'x＋' + q[0] + 'x＝180、' + q[1] + 'x＝180、x＝' + q[2] };
+  }
+  const m = ruiPick(r, [2, 3, 4, 7, 8, 10, 13, 16]), x = 180 / (m + 2);
+  return { text: '頂角が底角の ' + m + ' 倍である二等辺三角形の底角（1つ）', ans: x + '°',
+    miss: '底角を1つしか数えない → 底角を x とすると x＋x＋' + m + 'x＝180、' + (m + 2) + 'x＝180、x＝' + x };
+}
+// 平行四辺形
+function ruiParaAng(r) {
+  const a = ri(r, 35, 145), t = ri(r, 0, 1);
+  if (a === 90) return null;
+  return t ? { text: '平行四辺形 ABCD で、∠A＝' + a + '° のときの ∠B', ans: (180 - a) + '°', miss: '同じ大きさと考えてしまう → となり合う角は、たして 180°：180°−' + a + '°' }
+    : { text: '平行四辺形 ABCD で、∠A＝' + a + '° のときの ∠C', ans: a + '°', miss: '180° からひいてしまう → ∠A と ∠C は向かい合う角（対角）なので等しい' };
+}
+function ruiParaLen(r) {
+  const a = ri(r, 4, 12), b = ri(r, 4, 14), t = ri(r, 0, 2);
+  if (a === b) return null;
+  if (t === 0) return { text: '平行四辺形 ABCD で、AB＝' + a + ' cm、BC＝' + b + ' cm のときの CD', ans: a + ' cm', miss: 'となりの辺 BC と同じにしてしまう → CD の向かいの辺は AB' };
+  if (t === 1) return { text: '平行四辺形 ABCD の対角線の交点を O とする。AC＝' + 2 * a + ' cm のときの AO', ans: a + ' cm', miss: 'AC のまま答えてしまう → O は AC の中点：' + 2 * a + '÷2' };
+  return { text: 'AB＝' + a + ' cm、BC＝' + b + ' cm の平行四辺形 ABCD の周の長さ', ans: 2 * (a + b) + ' cm', miss: '2辺だけをたしてしまう → 対辺は等しいので (' + a + '＋' + b + ')×2' };
+}
+function ruiParaTri(r) {
+  const p = ri(r, 4, 9), q = ri(r, 4, 9), a = ri(r, 4, 12);
+  if (a >= p + q || p >= a + q || q >= a + p) return null;
+  return { text: '平行四辺形 ABCD の対角線の交点を O とする。AB＝' + a + ' cm、AC＝' + 2 * p + ' cm、BD＝' + 2 * q + ' cm のときの △OAB の周の長さ', ans: (a + p + q) + ' cm',
+    miss: '対角線を半分にしない → OA＝' + p + '、OB＝' + q + ' なので ' + a + '＋' + p + '＋' + q };
+}
+function ruiParaRatio(r) {
+  const q = ruiPick(r, [[2, 60], [3, 45], [4, 36], [5, 30], [8, 20], [9, 18], [11, 15], [14, 12], [17, 10]]);
+  return { text: '平行四辺形 ABCD で、∠A が ∠B の ' + q[0] + ' 倍のときの ∠B', ans: q[1] + '°',
+    miss: '360° を使ってしまう → となり合う角の和は 180°。x＋' + q[0] + 'x＝180、x＝' + q[1] };
+}
+// ▲中1・中2 数学の類題（1月）
 // 類題を作れる問題：{ 問題ID: { ins: 問題の指示, g: 作る関数 } }
 const RUI = {
+  // ▼中1・中2 数学（1月）
+  'M1J-051': { ins: '求めなさい', g: ruiCircle }, 'M1J-052': { ins: '求めなさい', g: ruiCircle },
+  'M1J-053': { ins: '求めなさい', g: ruiArc }, 'M1J-057': { ins: '求めなさい', g: ruiArc },
+  'M1J-054': { ins: '求めなさい', g: ruiSecArea }, 'M1J-056': { ins: '求めなさい', g: ruiSecArea }, 'M1J-058': { ins: '求めなさい', g: ruiSecArea }, 'M1J-059': { ins: '求めなさい', g: ruiSecArea },
+  'M1J-055': { ins: '求めなさい', g: ruiSecAngle }, 'M1J-060': { ins: '求めなさい', g: ruiSecArcArea },
+  'M2J-032': { ins: '求めなさい', g: ruiIsoBase }, 'M2J-033': { ins: '求めなさい', g: ruiIsoBase }, 'M2J-035': { ins: '求めなさい', g: ruiIsoExt }, 'M2J-040': { ins: '求めなさい', g: ruiIsoX },
+  'M2J-052': { ins: '求めなさい', g: ruiParaAng }, 'M2J-057': { ins: '求めなさい', g: ruiParaAng }, 'M2J-053': { ins: '求めなさい', g: ruiParaLen }, 'M2J-058': { ins: '求めなさい', g: ruiParaLen },
+  'M2J-054': { ins: '求めなさい', g: ruiParaTri }, 'M2J-059': { ins: '求めなさい', g: ruiParaRatio },
+  // ▲中1・中2 数学（1月）
   // ▼中1・中2 数学（12月）
   'M1J-002': { ins: 'y を x の式で表しなさい', g: ruiPropEq }, 'M1J-007': { ins: 'y を x の式で表しなさい', g: ruiPropEq },
   'M1J-003': { ins: 'y の値を求めなさい', g: ruiPropVal }, 'M1J-008': { ins: 'y の値を求めなさい', g: ruiPropVal },
@@ -1381,6 +1482,35 @@ function ruiSet(q) {
 // ---- ステップ授業：小さな解説（例題1問）→ 練習5問（＋5問）→ 答え を、ステップごとにくり返す。最後に授業の問題（まざった問題）でまとめ ----
 // 定義がある単元だけ「ステップで映す」ボタンが出る。練習問題は類題と同じしくみで、その場で作る（いつも同じ問題になる）
 const STEPS = {
+  // ▼中1・中2 数学（1月）
+  'おうぎ形': [
+    { t: '円の周と面積', g: ruiCircle, ins: '求めなさい',
+      pt: ['円周＝直径×π（2πr）', '面積＝半径×半径×π（πr²）'],
+      ex: '半径 4 cm の円の面積', a: '16π cm²', how: ['面積＝半径×半径×π', '4×4×π', '16π cm²'] },
+    { t: '弧の長さ', g: ruiArc, ins: '求めなさい',
+      pt: ['おうぎ形は、円の「中心角÷360」', 'まず円周を出して、その割合をかける'],
+      ex: '半径 9 cm、中心角 120° のおうぎ形の弧の長さ', a: '6π cm', how: ['円周は 2π×9＝18π', '120° は 360° の 1/3', '18π×1/3＝6π cm'] },
+    { t: 'おうぎ形の面積', g: ruiSecArea, ins: '求めなさい',
+      pt: ['割合は弧の長さと同じ（中心角÷360）', 'かけるのは「円の面積」。円周とまちがえない'],
+      ex: '半径 6 cm、中心角 90° のおうぎ形の面積', a: '9π cm²', how: ['円の面積は π×6×6＝36π', '90° は 360° の 1/4', '36π×1/4＝9π cm²'] }
+  ],
+  '二等辺三角形': [
+    { t: '底角・頂角', g: ruiIsoBase, ins: '求めなさい',
+      pt: ['底角は2つあって、等しい', '底角＝(180°−頂角)÷2、頂角＝180°−底角×2'],
+      ex: '頂角が 80° の二等辺三角形の底角', a: '50°', how: ['180°−80°＝100°（底角2つ分）', '100°÷2', '50°'] },
+    { t: '二等辺三角形の外角', g: ruiIsoExt, ins: '求めなさい',
+      pt: ['まず底角を出す', '外角＝180°−内角'],
+      ex: 'AB＝AC で、∠A＝30° のとき、頂点 C における外角', a: '105°', how: ['底角は (180°−30°)÷2＝75°', '外角は 180°−75°', '105°'] }
+  ],
+  '平行四辺形': [
+    { t: '平行四辺形の角', g: ruiParaAng, ins: '求めなさい',
+      pt: ['向かい合う角（対角）は等しい', 'となり合う角は、たして 180°'],
+      ex: '平行四辺形 ABCD で、∠A＝125° のときの ∠B', a: '55°', how: ['∠A と ∠B は、となり合う角', '180°−125°', '55°'] },
+    { t: '平行四辺形の辺と対角線', g: ruiParaLen, ins: '求めなさい',
+      pt: ['向かい合う辺（対辺）は等しい', '対角線は、それぞれの中点で交わる'],
+      ex: '対角線の交点を O とする。AC＝18 cm のときの AO', a: '9 cm', how: ['O は AC の中点', '18÷2', '9 cm'] }
+  ],
+  // ▲中1・中2 数学（1月）
   // ▼中1・中2 数学（12月）
   '比例': [
     { t: '比例の式を求める', g: ruiPropEq, ins: 'y を x の式で表しなさい',
@@ -1673,7 +1803,7 @@ function projFit() {
   const figs = main.querySelectorAll('.fig svg');
   for (let fh = 36; figs.length && fh >= 16 && main.scrollHeight > main.clientHeight + 2; fh -= 2) figs.forEach(g => { g.style.maxHeight = fh + 'vh'; g.style.minWidth = '0'; });
   // 左の資料（長い文章・表）は別に合わせる。入りきらないほど長いときは、いちばん小さい字にしてスクロールで見せる
-  if (lead) for (let ls = Math.round(fs * 0.8); ls >= 15; ls -= 1) { lead.style.fontSize = ls + 'px'; if (lead.scrollHeight <= lead.clientHeight + 2) break; }
+  if (lead) for (let ls = Math.max(20, Math.round(fs * 0.8)); ls >= 14; ls -= 1) { lead.style.fontSize = ls + 'px'; if (lead.scrollHeight <= lead.clientHeight + 2) break; }
 }
 document.addEventListener('keydown', e => {
   if (!document.getElementById('proj') || !PJ) return;
