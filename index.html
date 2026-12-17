@@ -288,7 +288,10 @@
   #proj .pj-rui .ri:nth-child(4n+1), #proj .pj-rui .ri:nth-child(4n+2) { background: #f0f7ff; }
   #proj .pj-rui .ri.cur { background: #fef3c7; box-shadow: 0 0 0 3px #f59e0b inset; }
   #proj .pj-rui .rt { white-space: nowrap; }
-  #proj .pj-rui .rl.one { grid-template-columns: 1fr; }
+  #proj .pj-rui .rl.one { grid-template-columns: minmax(0, 1fr); }
+  #proj .pj-rui .rl.one.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #proj .pj-rui .rl.one .rt { white-space: normal; min-width: 0; line-height: 1.35; }
+  #proj .pj-rui .rl.one .bx { flex: none; }
   #proj .pj-rui .ri-ins { font-weight: normal; font-size: .75em; color: #374151; }
   #proj .pj-rui .rn { color: #0C447C; font-weight: bold; font-size: .8em; min-width: 2.2em; }
   #proj .pj-rui .bx { margin-left: auto; display: inline-block; min-width: 3.6em; min-height: 1.4em; border: 3px solid #374151; border-radius: 6px; padding: 0 .3em; line-height: 1.4; text-align: center; background: #fff; }
@@ -367,7 +370,7 @@ const FR = '(\\d+(?:\\.\\d+)?|□|[a-zA-Z])';
 const FRAC_RE = new RegExp('(?<![a-zA-Z\\d.])(?:(\\d+)と)?' + FR + '\\/' + FR + '(?![\\d.a-zA-Z])', 'g');
 function fracHtml(n, d) { return '<span class="frac"><span class="fn">' + n + '</span><span class="fl"></span><span class="fd">' + d + '</span></span>'; }
 function fmt(s) {
-  return esc(s).replace(FRAC_RE, (m, whole, n, d) => whole ? '<span class="mixed"><span class="whole">' + whole + '</span>' + fracHtml(n, d) + '</span>' : fracHtml(n, d))
+  return esc(s).replace(FRAC_RE, (m, whole, n, d) => /^[NmgJ]$/.test(n) && /^[msLh]$/.test(d) ? m : whole ? '<span class="mixed"><span class="whole">' + whole + '</span>' + fracHtml(n, d) + '</span>' : fracHtml(n, d))
     .replace(/\n/g, '<br>');
 }
 function fig(f) {
@@ -391,14 +394,16 @@ function loading(t) { $app.innerHTML = '<div class="loading">' + esc(t || '読�
 // ---- 画面の行き来：画面を開くたびに履歴に積み、「‹ 戻る」やスマホ・タブレットのバックキーで1つ前の画面に戻る ----
 const NAV = [null];   // NAV[k]：k番目の画面をもう一度出す関数
 let navK = 0;
-function navTo(fn) { navK++; NAV.length = navK; NAV[navK] = fn; history.pushState({ k: navK }, ''); fn(); }
-function navSwap(fn) { NAV[navK] = fn; history.replaceState({ k: navK }, ''); fn(); }
+let navSeq = 0;   // 画面を移るたびにふえる番号。読みこみ中に別の画面へ移ったら、あとから届いた結果は出さない
+function stillHere() { const s = navSeq; return () => s === navSeq; }
+function navTo(fn) { navSeq++; navK++; NAV.length = navK; NAV[navK] = fn; history.pushState({ k: navK }, ''); fn(); }
+function navSwap(fn) { navSeq++; NAV[navK] = fn; history.replaceState({ k: navK }, ''); fn(); }
 /** いちばん下の画面にする（ログインした直後など） */
-function navBase(fn) { navK = 0; NAV.length = 1; NAV[0] = fn; history.replaceState({ k: 0 }, ''); fn(); }
+function navBase(fn) { navSeq++; navK = 0; NAV.length = 1; NAV[0] = fn; history.replaceState({ k: 0 }, ''); fn(); }
 function goBack() { if (navK > 0) history.back(); }
 window.addEventListener('popstate', e => {
   const k = e.state && e.state.k;
-  if (k != null && NAV[k]) { navK = k; NAV[k](); }
+  if (k != null && NAV[k]) { navSeq++; navK = k; NAV[k](); }
 });
 const mainScreen = (tab, unit) => () => { S.tab = tab || 'make'; S.unit = unit || null; showMain(); };
 
@@ -440,9 +445,9 @@ async function showAdmin(err) {
   const back = goBack;
   const saved = err ? '' : load('jg_admin');
   if (saved) {
-    loading();
-    try { return adminForm(saved, await run('adminGet', saved)); }
-    catch (e) { err = errMsg(e); if (/管理者コードがちがいます/.test(err)) store('jg_admin', null); }   // 管理者コードが変わっていたら、入れ直してもらう
+    loading(); const here = stillHere();
+    try { const cur = await run('adminGet', saved); return here() ? adminForm(saved, cur) : undefined; }
+    catch (e) { if (!here()) return; err = errMsg(e); if (/管理者コードがちがいます/.test(err)) store('jg_admin', null); }   // 管理者コードが変わっていたら、入れ直してもらう
   }
   $app.innerHTML = `<div class="login card" style="text-align:left">
     <h2 style="margin:4px 0 2px;text-align:center">⚙ 管理者</h2><div class="small" style="text-align:center">講師コードなどを変えるときに使います</div>
@@ -452,8 +457,8 @@ async function showAdmin(err) {
     <div style="margin-top:10px;text-align:center"><button id="aback">‹ 戻る</button></div></div>`;
   const go = async () => {
     const ac = document.getElementById('acode').value.trim();
-    loading();
-    try { const cur = await run('adminGet', ac); store('jg_admin', ac); adminForm(ac, cur); } catch (e) { showAdmin(errMsg(e)); }
+    loading(); const here = stillHere();
+    try { const cur = await run('adminGet', ac); store('jg_admin', ac); if (here()) adminForm(ac, cur); } catch (e) { if (here()) showAdmin(errMsg(e)); }
   };
   document.getElementById('ago').onclick = go;
   document.getElementById('acode').onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -576,38 +581,48 @@ function showMake() {
     if (!u || !u.total) return;
     if (!(u.from && u.from.length)) { S.lastPlan = null; navTo(mainScreen('make', u)); return; }
     // 総まとめ：前の単元の問題から自動で作る
-    loading('まとめプリントを作っています…');
+    loading('まとめプリントを作っています…'); const here = stillHere();
     try {
       const pr = await run('createReviewPrint', S.code, S.grade, u.unit);
       refresh().catch(() => {});
+      if (!here()) return;
       navTo(() => { S.print = pr; S.mode = 'student'; showPrint(); });
-    } catch (e) { showMake(); alert(e.message || e); }
+    } catch (e) { if (!here()) return; showMake(); alert(e.message || e); }
   });
   document.querySelectorAll('[data-iv-open]').forEach(b => b.onclick = () => navTo(showInterview));
   document.querySelectorAll('[data-ex]').forEach(b => b.onclick = async () => {
-    loading('模試を作っています…');
+    loading('模試を作っています…'); const here = stillHere();
     try {
       const pr = await run('createExamPrint', S.code, b.dataset.ex, Number(b.dataset.rd));
       refresh().catch(() => {});
+      if (!here()) return;
       navTo(() => { S.print = pr; S.mode = 'student'; showPrint(); });
-    } catch (e) { showMake(); alert(e.message || e); }
+    } catch (e) { if (!here()) return; showMake(); alert(e.message || e); }
   });
   document.querySelectorAll('.unit[data-test]').forEach(d => d.onclick = async () => {
-    loading('確認テストを作っています…');
+    loading('確認テストを作っています…'); const here = stillHere();
     try {
       const pr = await run('createTestPrint', S.code, S.grade, d.dataset.subj, Number(d.dataset.test));
       refresh().catch(() => {});
+      if (!here()) return;
       navTo(() => { S.print = pr; S.mode = 'student'; showPrint(); });
-    } catch (e) { showMake(); alert(e.message || e); }
+    } catch (e) { if (!here()) return; showMake(); alert(e.message || e); }
   });
 }
 
 // ---- 単元：授業プリントを作る（宿題用だった問題は最後の「もう一歩」） ----
 async function showUnit() {
   shell('<div class="loading">問題を読みこみ中…</div>');
+  const here = stillHere(), n = showUnit.n = (showUnit.n || 0) + 1, ok = () => here() && n === showUnit.n;
   // 問題と○×の採点記録を1回の問い合わせでまとめて読む
-  try { const d = await run('getUnit', S.code, S.grade, S.unit.unit); S.qs = d.questions; S.unitMarks = d.marks || {}; }
-  catch (e) { document.getElementById('main').innerHTML = '<div class="err">' + errMsg(e) + '</div>'; return; }
+  try { const d = await run('getUnit', S.code, S.grade, S.unit.unit); if (!ok()) return; S.qs = d.questions; S.unitMarks = d.marks || {}; }
+  catch (e) {
+    if (!ok()) return;
+    document.getElementById('main').innerHTML = '<div class="err">' + errMsg(e) + '</div><div class="row" style="margin-top:12px"><button id="back">‹ 戻る</button><button class="pri" id="again">もう一度読みこむ</button></div>';
+    document.getElementById('back').onclick = goBack;
+    document.getElementById('again').onclick = () => showUnit();
+    return;
+  }
   const u = S.unit;
   const section = kind => {
     const qs = S.qs.filter(q => q.use === kind);
@@ -689,11 +704,11 @@ async function showUnit() {
     finally { btn.disabled = false; btn.textContent = label; }
   };
   cards.forEach(card => card.querySelector('[data-make]').onclick = async e => {
-    const id = await printFor(card, e.target, '作っています…');
-    if (!id) return;
+    const here = stillHere(), id = await printFor(card, e.target, '作っています…');
+    if (!id || !here()) return;
     loading('プリントを読みこみ中…');
-    try { const pr = await run('getPrint', S.code, id); navTo(() => { S.print = pr; S.mode = 'student'; showPrint(); }); }
-    catch (err) { alert(err.message || err); showUnit(); }
+    try { const pr = await run('getPrint', S.code, id); if (!here()) return; navTo(() => { S.print = pr; S.mode = 'student'; showPrint(); }); }
+    catch (err) { if (!here()) return; alert(err.message || err); showUnit(); }
   });
   inlineGrade(u, cards);
 }
@@ -962,10 +977,11 @@ function guideHtml(lines) {
 let P = null;   // 台本の画面の状態 { d, list:[{q, kind, no}], cur }（cur は1問の画面を出しているときだけ0以上）
 /** 台本を読みこむ。openId をわたすとその問題の画面を開き、戻ると単元の問題一覧にもどる。わたさないと全部の問題の一覧を開く */
 async function showPrep(openId) {
-  loading('台本を読みこみ中…');
+  loading('台本を読みこみ中…'); const here = stillHere();
   let d;
   try { d = await run('getPrep', S.code, S.grade, S.unit.unit); }
-  catch (e) { showUnit(); alert(e.message || e); return; }
+  catch (e) { if (here()) { showUnit(); alert(e.message || e); } return; }
+  if (!here()) return;
   // 番号は印刷するプリントと同じ：授業①〜、宿題①〜
   const list = d.questions.map((q, i) => ({ q: q, kind: '授業', no: i + 1 })).concat(d.homework.map((q, i) => ({ q: q, kind: '宿題', no: i + 1 })));
   const p = { d: d, list: list, cur: -1 };
@@ -1621,10 +1637,11 @@ function stepSet(unit, i) {
   return (ruiMemo[key] = out);
 }
 async function openProj(step) {
-  loading('映す画面を用意しています…');
+  loading('映す画面を用意しています…'); const here = stillHere();
   let d;
   try { d = await run('getPrep', S.code, S.grade, S.unit.unit); }
-  catch (e) { showUnit(); alert(e.message || e); return; }
+  catch (e) { if (here()) { showUnit(); alert(e.message || e); } return; }
+  if (!here()) return;
   const p = d.plan || {};
   const slides = [{ k: 'title' }];
   const sts = step ? STEPS[d.print.unit] || [] : [];
@@ -1794,11 +1811,12 @@ function projHintStep() {
 function projFit() {
   const body = document.querySelector('#proj .pj-body'); if (!body) return;
   const main = body.querySelector('.pj-main') || body, lead = body.querySelector('.pj-lead');
-  let fs = Math.max(20, Math.min(60, Math.round(window.innerHeight / 13)));
-  for (; fs > 16; fs -= 2) {
-    body.style.fontSize = fs + 'px';
-    if (main.scrollHeight <= main.clientHeight + 2 && main.scrollWidth <= main.clientWidth + 2) break;
-  }
+  const top = Math.max(20, Math.min(60, Math.round(window.innerHeight / 13)));
+  const fit = () => { let f = top; for (; f > 13; f -= f > 18 ? 2 : 1) { body.style.fontSize = f + 'px'; if (main.scrollHeight <= main.clientHeight + 2 && main.scrollWidth <= main.clientWidth + 2) break; } return f; };
+  let fs = fit();
+  // 問題文の長い類題：1列と2列の、字が大きくなるほうにする
+  const one = main.querySelector('.rl.one');
+  if (one && fs < 24) { one.classList.add('two'); const f2 = fit(); if (f2 > fs) fs = f2; else { one.classList.remove('two'); fs = fit(); } }
   // 字をいちばん小さくしても入りきらないとき（図＋やさしい解説など）は、図を少しずつ小さくする
   const figs = main.querySelectorAll('.fig svg');
   for (let fh = 36; figs.length && fh >= 16 && main.scrollHeight > main.clientHeight + 2; fh -= 2) figs.forEach(g => { g.style.maxHeight = fh + 'vh'; g.style.minWidth = '0'; });
@@ -1908,13 +1926,14 @@ function stepPaper(d, key) {
 /** 講師用：ステップ授業の進め方（時間配分） */
 function stepPlanHtml(d) {
   const sts = STEPS[d.print.unit]; if (!sts || d.print.kind !== '授業') return '';
-  const half = Math.ceil(sts.length / 2), rest1 = 35 - half * 10, rest2 = 35 - (sts.length - half) * 10, nq = d.questions.length;
+  const s60 = d.print.grade !== '中3', cut = Math.ceil(sts.length / 2), half = s60 ? Math.min(3, sts.length) : cut;
+  const rest1 = (s60 ? 30 : 35) - half * 10, rest2 = (s60 ? 25 : 35) - (sts.length - half) * 10, nq = d.questions.length;
   const li = (st, i) => `<li>ステップ${circ(i + 1)} ${esc(st.t)}（10分）：解説3分（例題 ${fmt(st.ex)}）→ 練習5問 5分 → 答え合わせ2分</li>`;
   return `<div class="plan"><div class="card1"><h3>ステップ授業の進め方（「📽 ステップで映す」を使う）</h3>
     <div class="small">1つ解説したら、すぐ練習5問。忘れる前に手を動かして定着させる。早く終わった生徒は (6)〜(10) を解く（画面の「＋5問」で答えも出せる）</div>
-    <ol class="flow"><li>【1コマ目・35分】</li>${sts.slice(0, half).map((st, i) => li(st, i)).join('')}${rest1 > 0 ? `<li>（${rest1}分）解き直し：×だった練習問題を、答えを見ないでもう一度</li>` : ''}<li>【休憩・5分】</li>
-      <li>【2コマ目・35分】</li>${sts.slice(half).map((st, i) => li(st, i + half)).join('')}<li>（${rest2}分）まとめの問題（${nq}問）：1問ずつ、先に「どのステップの解き方？」と聞いてから解かせる。${rest2 < 15 ? '2〜3問にしぼり、' : ''}終わらなかった問題は宿題か次の授業で</li><li>【休憩・5分】</li></ol>
-    <div class="small">時間が足りないとき（2回に分ける案）：1回目＝ステップ${circ(1)}〜${circ(half)}をゆっくり（練習10問まで）、2回目＝ステップ${circ(half + 1)}〜${circ(sts.length)}＋まとめの問題全部（説明・文章題もふくむ）</div></div></div>`;
+    <ol class="flow"><li>${s60 ? '【前半・30分】' : '【1コマ目・35分】'}</li>${sts.slice(0, half).map((st, i) => li(st, i)).join('')}${rest1 > 0 ? `<li>（${rest1}分）解き直し：×だった練習問題を、答えを見ないでもう一度</li>` : ''}<li>【休憩・5分】</li>
+      <li>${s60 ? '【後半・25分】' : '【2コマ目・35分】'}</li>${sts.slice(half).map((st, i) => li(st, i + half)).join('')}<li>（${rest2}分）まとめの問題（${nq}問）：1問ずつ、先に「どのステップの解き方？」と聞いてから解かせる。${rest2 < 15 ? '2〜3問にしぼり、' : ''}終わらなかった問題は宿題か次の授業で</li>${s60 ? '' : '<li>【休憩・5分】</li>'}</ol>
+    <div class="small">時間が足りないとき（2回に分ける案）：1回目＝ステップ${circ(1)}${cut > 1 ? '〜' + circ(cut) : ''}をゆっくり（練習10問まで）、2回目＝ステップ${circ(cut + 1)}${cut + 1 < sts.length ? '〜' + circ(sts.length) : ''}＋まとめの問題全部（説明・文章題もふくむ）</div></div></div>`;
 }
 function keyText(q) {
   if (q.type === 'choice') { const c = q.choices.find(x => x.letter === q.answer); return KANA[q.answer] + (c ? '　' + c.text : ''); }
@@ -1980,9 +1999,9 @@ function paperTeacher(d) {
 async function showWeak() {
   shell(`${gradeChips(S.anGrade, 'ac')}<div id="an"><div class="loading">集計しています…</div></div>`);
   document.querySelectorAll('#ac [data-g]').forEach(b => b.onclick = () => { S.anGrade = b.dataset.g; showWeak(); });
-  let a;
-  try { a = await run('getAnalysis', S.code, S.anGrade); }
-  catch (e) { document.getElementById('an').innerHTML = '<div class="err">' + errMsg(e) + '</div>'; return; }
+  let a; const here = stillHere(), g = S.anGrade, ok = () => here() && g === S.anGrade && document.getElementById('an');
+  try { a = await run('getAnalysis', S.code, g); if (!ok()) return; }
+  catch (e) { if (!ok()) return; document.getElementById('an').innerHTML = '<div class="err">' + errMsg(e) + '</div>'; return; }
   const used = a.units.filter(u => u.n);
   if (!used.length) { document.getElementById('an').innerHTML = '<div class="card">まだ点数が入っていません。単元の画面で、問題ごとの○×ボタンを押すと、ここに出ます。</div>'; return; }
   const low = used.filter(u => u.avg < a.weakRate).sort((x, y) => x.avg - y.avg);
